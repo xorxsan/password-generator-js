@@ -1,11 +1,12 @@
-# Package metadata.
 [package]
 name = "password-generator"
-description = "Generador de contrasenyes derivades en Rust i WebAssembly"
+description = "Derived password generator written in Rust and compiled to WebAssembly"
 version = "0.2.0"
 authors = ["xorxsan"]
 categories = ["wasm"]
+repository = "https://github.com/xorxsan/password-generator-js"
 readme = "README.md"
+license = "MIT"
 edition = "2021"
 
 [lib]
@@ -16,23 +17,30 @@ crate-type = ["cdylib"]
 wasm-opt = ["-Oz", "--enable-bulk-memory"]
 
 [profile.release]
-# Size-oriented optimization, single codegen unit and LTO for smaller wasm.
+# Size-oriented optimization, single codegen unit and LTO for a smaller wasm.
 opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
 
+# The v3 vectors run 600,000 PBKDF2 iterations, which is very slow without optimizations.
+[profile.test]
+opt-level = 3
+
+[profile.dev.package."*"]
+opt-level = 3
+
 [dependencies]
 # wasm-bindgen is the minimal bridge between JavaScript and Rust.
 wasm-bindgen = "0.2"
-sha2 = "0.10"
-sha-1 = "0.10"
-
-# Only enabled in debug mode.
-[target."cfg(debug_assertions)".dependencies]
+sha1 = "0.11"
+sha2 = "0.11"
+pbkdf2 = { version = "0.13", default-features = false, features = ["hmac"] }
+hkdf = "0.13"
+# Only used in debug builds (see src/lib.rs); release builds drop it.
 console_error_panic_hook = "0.1.7"
 
-# Dependencies for wasm tests.
+# Dependencies for the wasm tests.
 [dev-dependencies]
 wasm-bindgen-test = "0.3"
 futures = "0.3"

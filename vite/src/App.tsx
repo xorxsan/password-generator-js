@@ -14,18 +14,20 @@ import {
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import Visibility from "@mui/icons-material/Visibility";
 import VisibilityOff from "@mui/icons-material/VisibilityOff";
-import { generateLegacy, generateWithProfile, loadWasm } from "./wasm";
+import { generateLegacy, generateWithProfile, loadWasm, type LegacyVersion } from "./wasm";
 
+// User-facing text is in Catalan.
 const PROFILES: { id: string; label: string }[] = [
   { id: "web-safe", label: "Segur per a webs (lletres, dígits i símbols segurs)" },
   { id: "alnum", label: "Només lletres i dígits" },
   { id: "printable", label: "ASCII imprimible (sense < > ? cometes ni barra invertida)" },
 ];
 
-const LEGACY_VERSIONS: { id: string; defaultLength: number }[] = [
-  { id: "v0", defaultLength: 20 },
-  { id: "v1", defaultLength: 20 },
-  { id: "v2", defaultLength: 25 },
+// Defaults of the previous app, and the longest password each legacy version can produce.
+const LEGACY_VERSIONS: { id: LegacyVersion; defaultLength: number; maxOutput: number }[] = [
+  { id: "v0", defaultLength: 20, maxOutput: 29 },
+  { id: "v1", defaultLength: 20, maxOutput: 43 },
+  { id: "v2", defaultLength: 25, maxOutput: 43 },
 ];
 
 const MIN_LENGTH = 8;
@@ -33,9 +35,14 @@ const MAX_LENGTH = 128;
 const LEGACY_MIN_LENGTH = 2;
 const LEGACY_MAX_LENGTH = 128;
 
+function describeError(caught: unknown): string {
+  return caught instanceof Error ? `Error: ${caught.message}` : String(caught);
+}
+
 export default function App() {
   const [ready, setReady] = useState(false);
   const [initError, setInitError] = useState("");
+  const [busy, setBusy] = useState(false);
   const [master, setMaster] = useState("");
   const [showMaster, setShowMaster] = useState(false);
   const [seed, setSeed] = useState("");
@@ -46,9 +53,10 @@ export default function App() {
   const [copied, setCopied] = useState(false);
 
   const [legacyOpen, setLegacyOpen] = useState(false);
-  const [legacyVersion, setLegacyVersion] = useState("v0");
+  const [legacyVersion, setLegacyVersion] = useState<LegacyVersion>("v0");
   const [legacyLength, setLegacyLength] = useState("20");
   const [legacyPassword, setLegacyPassword] = useState("");
+  const [legacyRequested, setLegacyRequested] = useState(0);
   const [legacyError, setLegacyError] = useState("");
   const [legacyCopied, setLegacyCopied] = useState(false);
 
@@ -58,7 +66,7 @@ export default function App() {
       .catch(() => setInitError("No s'ha pogut carregar el mòdul WebAssembly."));
   }, []);
 
-  const generate = () => {
+  const generate = async () => {
     setCopied(false);
     const parsed = Number.parseInt(length, 10);
     if (!master) {
@@ -73,23 +81,32 @@ export default function App() {
       setError(`La llargada ha d'estar entre ${MIN_LENGTH} i ${MAX_LENGTH}.`);
       return;
     }
+    setBusy(true);
     try {
-      setPassword(generateWithProfile(master, seed, profile, parsed));
+      setPassword(await generateWithProfile(master, seed, profile, parsed));
       setError("");
     } catch (caught) {
-      setError(String(caught));
+      setError(describeError(caught));
+    } finally {
+      setBusy(false);
     }
   };
+
+  const legacyInfo = LEGACY_VERSIONS.find((item) => item.id === legacyVersion) ?? LEGACY_VERSIONS[0];
 
   const changeLegacyVersion = (value: string) => {
-    setLegacyVersion(value);
     const chosen = LEGACY_VERSIONS.find((item) => item.id === value);
     if (chosen) {
+      setLegacyVersion(chosen.id);
       setLegacyLength(String(chosen.defaultLength));
+      // A result from another version would be labelled with the wrong recipe.
+      setLegacyPassword("");
+      setLegacyRequested(0);
+      setLegacyCopied(false);
     }
   };
 
-  const generateLegacyPassword = () => {
+  const generateLegacyPassword = async () => {
     setLegacyCopied(false);
     const parsed = Number.parseInt(legacyLength, 10);
     if (!master) {
@@ -104,11 +121,15 @@ export default function App() {
       setLegacyError(`La llargada ha d'estar entre ${LEGACY_MIN_LENGTH} i ${LEGACY_MAX_LENGTH}.`);
       return;
     }
+    setBusy(true);
     try {
-      setLegacyPassword(generateLegacy(legacyVersion, master, seed, parsed));
+      setLegacyPassword(await generateLegacy(legacyVersion, master, seed, parsed));
+      setLegacyRequested(parsed);
       setLegacyError("");
     } catch (caught) {
-      setLegacyError(String(caught));
+      setLegacyError(describeError(caught));
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -125,6 +146,7 @@ export default function App() {
     setLegacyVersion("v0");
     setLegacyLength("20");
     setLegacyPassword("");
+    setLegacyRequested(0);
     setLegacyError("");
     setLegacyCopied(false);
   };
@@ -221,8 +243,8 @@ export default function App() {
           slotProps={{ htmlInput: { min: MIN_LENGTH, max: MAX_LENGTH, inputMode: "numeric" } }}
         />
 
-        <Button variant="contained" size="large" fullWidth disabled={!ready} onClick={generate}>
-          Genera la contrasenya
+        <Button variant="contained" size="large" fullWidth disabled={!ready || busy} onClick={generate}>
+          {busy ? "Generant…" : "Genera la contrasenya"}
         </Button>
         <Button variant="outlined" fullWidth onClick={clearAll}>
           Esborra-ho tot
@@ -294,7 +316,7 @@ export default function App() {
               fullWidth
               value={legacyLength}
               onChange={(event) => setLegacyLength(event.target.value)}
-              helperText={`De ${LEGACY_MIN_LENGTH} a ${LEGACY_MAX_LENGTH} caràcters`}
+              helperText={`De ${LEGACY_MIN_LENGTH} a ${LEGACY_MAX_LENGTH} caràcters; ${legacyInfo.id} en genera com a màxim ${legacyInfo.maxOutput}`}
               slotProps={{
                 htmlInput: { min: LEGACY_MIN_LENGTH, max: LEGACY_MAX_LENGTH, inputMode: "numeric" },
               }}
@@ -302,13 +324,19 @@ export default function App() {
             <Button
               variant="contained"
               fullWidth
-              disabled={!ready}
+              disabled={!ready || busy}
               onClick={generateLegacyPassword}
             >
-              Genera amb la versió antiga
+              {busy ? "Generant…" : "Genera amb la versió antiga"}
             </Button>
 
             {legacyError && <Alert severity="error">{legacyError}</Alert>}
+
+            {legacyPassword && legacyPassword.length < legacyRequested && (
+              <Alert severity="warning">
+                Has demanat {legacyRequested} caràcters, però aquesta versió només en genera {legacyPassword.length}.
+              </Alert>
+            )}
 
             {legacyPassword && (
               <Stack spacing={1}>

@@ -4,36 +4,72 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - name: Instal·la Rust amb el target de WebAssembly
+      - name: Install Rust with the WebAssembly target
         uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
 
-      - name: Instal·la wasm-pack
+      - name: Install wasm-pack
         uses: jetli/wasm-pack-action@v0.4.0
         with:
           version: latest
 
-      - name: Tests de Rust
+      - name: Rust tests
         run: cargo test --locked
 
-      - name: Instal·la Node
-        uses: actions/setup-node@v4
+      - name: Install Node
+        uses: actions/setup-node@v5
         with:
           node-version: 26
           cache: npm
           cache-dependency-path: vite/package-lock.json
 
-      - name: Build de l'aplicació
+      - name: Web app tests and build
         working-directory: vite
         run: |
           npm ci
           npm test
           npm run build
+
+      # The site is built here and never committed, so it always matches the source.
+      - name: Assemble the site
+        run: |
+          mkdir -p _site/vite
+          cp -r site/. _site/
+          cp -r vite/dist _site/vite/dist
+
+      - name: Upload the site
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+  # Requires Settings > Pages > Source: GitHub Actions.
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

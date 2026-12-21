@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
-// Configuració de Vitest amb DOM simulat per provar els components.
+// Vitest with a simulated DOM to test the components.
 export default defineConfig({
   plugins: [react()],
   test: {

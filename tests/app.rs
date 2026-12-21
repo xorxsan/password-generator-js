@@ -4,13 +4,13 @@ use wasm_bindgen_test::{wasm_bindgen_test, wasm_bindgen_test_configure};
 
 wasm_bindgen_test_configure!(run_in_browser);
 
-// Test natiu de Rust, sense APIs del navegador.
+// Native Rust test, without browser APIs.
 #[test]
 fn rust_test() {
     assert_eq!(1, 1);
 }
 
-// Test al navegador amb una promesa de JavaScript.
+// Browser test with a JavaScript promise.
 #[wasm_bindgen_test]
 async fn web_test() {
     let promise = js_sys::Promise::resolve(&JsValue::from(42));
