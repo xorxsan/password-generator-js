@@ -4,13 +4,17 @@ import {
   Box,
   Button,
   Container,
+  IconButton,
+  InputAdornment,
   MenuItem,
   Stack,
   TextField,
   Typography,
 } from "@mui/material";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
-import { generateWithProfile, loadWasm } from "./wasm";
+import Visibility from "@mui/icons-material/Visibility";
+import VisibilityOff from "@mui/icons-material/VisibilityOff";
+import { generateLegacy, generateWithProfile, loadWasm } from "./wasm";
 
 const PROFILES: { id: string; label: string }[] = [
   { id: "web-safe", label: "Segur per a webs (lletres, dígits i símbols segurs)" },
@@ -18,19 +22,35 @@ const PROFILES: { id: string; label: string }[] = [
   { id: "printable", label: "ASCII imprimible (sense < > ? cometes ni barra invertida)" },
 ];
 
+const LEGACY_VERSIONS: { id: string; defaultLength: number }[] = [
+  { id: "v0", defaultLength: 20 },
+  { id: "v1", defaultLength: 20 },
+  { id: "v2", defaultLength: 25 },
+];
+
 const MIN_LENGTH = 8;
 const MAX_LENGTH = 128;
+const LEGACY_MIN_LENGTH = 2;
+const LEGACY_MAX_LENGTH = 128;
 
 export default function App() {
   const [ready, setReady] = useState(false);
   const [initError, setInitError] = useState("");
   const [master, setMaster] = useState("");
+  const [showMaster, setShowMaster] = useState(false);
   const [seed, setSeed] = useState("");
   const [profile, setProfile] = useState("web-safe");
   const [length, setLength] = useState("16");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
+
+  const [legacyOpen, setLegacyOpen] = useState(false);
+  const [legacyVersion, setLegacyVersion] = useState("v0");
+  const [legacyLength, setLegacyLength] = useState("20");
+  const [legacyPassword, setLegacyPassword] = useState("");
+  const [legacyError, setLegacyError] = useState("");
+  const [legacyCopied, setLegacyCopied] = useState(false);
 
   useEffect(() => {
     loadWasm()
@@ -61,14 +81,52 @@ export default function App() {
     }
   };
 
+  const changeLegacyVersion = (value: string) => {
+    setLegacyVersion(value);
+    const chosen = LEGACY_VERSIONS.find((item) => item.id === value);
+    if (chosen) {
+      setLegacyLength(String(chosen.defaultLength));
+    }
+  };
+
+  const generateLegacyPassword = () => {
+    setLegacyCopied(false);
+    const parsed = Number.parseInt(legacyLength, 10);
+    if (!master) {
+      setLegacyError("Cal una contrasenya mestra.");
+      return;
+    }
+    if (!seed) {
+      setLegacyError("Cal una llavor.");
+      return;
+    }
+    if (Number.isNaN(parsed) || parsed < LEGACY_MIN_LENGTH || parsed > LEGACY_MAX_LENGTH) {
+      setLegacyError(`La llargada ha d'estar entre ${LEGACY_MIN_LENGTH} i ${LEGACY_MAX_LENGTH}.`);
+      return;
+    }
+    try {
+      setLegacyPassword(generateLegacy(legacyVersion, master, seed, parsed));
+      setLegacyError("");
+    } catch (caught) {
+      setLegacyError(String(caught));
+    }
+  };
+
   const clearAll = () => {
     setMaster("");
+    setShowMaster(false);
     setSeed("");
     setProfile("web-safe");
     setLength("16");
     setPassword("");
     setError("");
     setCopied(false);
+    setLegacyOpen(false);
+    setLegacyVersion("v0");
+    setLegacyLength("20");
+    setLegacyPassword("");
+    setLegacyError("");
+    setLegacyCopied(false);
   };
 
   const copy = async () => {
@@ -80,6 +138,18 @@ export default function App() {
       setCopied(true);
     } catch {
       setError("No s'ha pogut copiar al porta-retalls.");
+    }
+  };
+
+  const copyLegacy = async () => {
+    if (!legacyPassword) {
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(legacyPassword);
+      setLegacyCopied(true);
+    } catch {
+      setLegacyError("No s'ha pogut copiar al porta-retalls.");
     }
   };
 
@@ -96,12 +166,27 @@ export default function App() {
         <TextField
           id="master-password"
           label="Contrasenya mestra"
-          type="password"
+          type={showMaster ? "text" : "password"}
           autoComplete="off"
           fullWidth
           required
           value={master}
           onChange={(event) => setMaster(event.target.value)}
+          slotProps={{
+            input: {
+              endAdornment: (
+                <InputAdornment position="end">
+                  <IconButton
+                    aria-label={showMaster ? "Amaga la contrasenya mestra" : "Mostra la contrasenya mestra"}
+                    onClick={() => setShowMaster(!showMaster)}
+                    edge="end"
+                  >
+                    {showMaster ? <VisibilityOff /> : <Visibility />}
+                  </IconButton>
+                </InputAdornment>
+              ),
+            },
+          }}
         />
         <TextField
           id="seed"
@@ -168,6 +253,88 @@ export default function App() {
                 Recepta: v3 · {profile} · {password.length} caràcters
               </Typography>
             </Box>
+          </Stack>
+        )}
+
+        <Button
+          variant="text"
+          fullWidth
+          aria-expanded={legacyOpen}
+          onClick={() => setLegacyOpen(!legacyOpen)}
+        >
+          {legacyOpen ? "Amaga les versions antigues" : "Versions antigues (v0, v1, v2)"}
+        </Button>
+
+        {legacyOpen && (
+          <Stack
+            spacing={2}
+            sx={{ border: 1, borderColor: "divider", borderRadius: 1, p: 2 }}
+          >
+            <Typography variant="body2" color="text.secondary">
+              Serveixen per recuperar contrasenyes creades amb l'aplicació antiga.
+            </Typography>
+            <TextField
+              id="legacy-version"
+              label="Versió antiga"
+              select
+              fullWidth
+              value={legacyVersion}
+              onChange={(event) => changeLegacyVersion(event.target.value)}
+            >
+              {LEGACY_VERSIONS.map((item) => (
+                <MenuItem key={item.id} value={item.id}>
+                  {item.id}
+                </MenuItem>
+              ))}
+            </TextField>
+            <TextField
+              id="legacy-length"
+              label="Llargada (versió antiga)"
+              type="number"
+              fullWidth
+              value={legacyLength}
+              onChange={(event) => setLegacyLength(event.target.value)}
+              helperText={`De ${LEGACY_MIN_LENGTH} a ${LEGACY_MAX_LENGTH} caràcters`}
+              slotProps={{
+                htmlInput: { min: LEGACY_MIN_LENGTH, max: LEGACY_MAX_LENGTH, inputMode: "numeric" },
+              }}
+            />
+            <Button
+              variant="contained"
+              fullWidth
+              disabled={!ready}
+              onClick={generateLegacyPassword}
+            >
+              Genera amb la versió antiga
+            </Button>
+
+            {legacyError && <Alert severity="error">{legacyError}</Alert>}
+
+            {legacyPassword && (
+              <Stack spacing={1}>
+                <TextField
+                  id="legacy-password"
+                  label={`Contrasenya (${legacyVersion}, ${legacyPassword.length})`}
+                  fullWidth
+                  value={legacyPassword}
+                  slotProps={{ htmlInput: { readOnly: true } }}
+                  onFocus={(event) => event.target.select()}
+                />
+                <Button
+                  variant="outlined"
+                  startIcon={<ContentCopyIcon />}
+                  fullWidth
+                  onClick={copyLegacy}
+                >
+                  {legacyCopied ? "Copiat!" : "Copia la contrasenya antiga"}
+                </Button>
+                <Box>
+                  <Typography variant="body2" color="text.secondary">
+                    Recepta: {legacyVersion} · {legacyPassword.length} caràcters
+                  </Typography>
+                </Box>
+              </Stack>
+            )}
           </Stack>
         )}
       </Stack>

@@ -1,21 +1,24 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import App from "./App";
-import { generateWithProfile, loadWasm } from "./wasm";
+import { generateLegacy, generateWithProfile, loadWasm } from "./wasm";
 
 vi.mock("./wasm", () => ({
   loadWasm: vi.fn(),
   generateWithProfile: vi.fn(),
+  generateLegacy: vi.fn(),
 }));
 
 const mockedLoadWasm = vi.mocked(loadWasm);
 const mockedGenerateWithProfile = vi.mocked(generateWithProfile);
+const mockedGenerateLegacy = vi.mocked(generateLegacy);
 
 let writeText: ReturnType<typeof vi.fn>;
 
 beforeEach(() => {
   mockedLoadWasm.mockResolvedValue(undefined);
   mockedGenerateWithProfile.mockReset();
+  mockedGenerateLegacy.mockReset();
   writeText = vi.fn().mockResolvedValue(undefined);
   Object.defineProperty(navigator, "clipboard", {
     value: { writeText },
@@ -127,6 +130,54 @@ describe("App", () => {
 
     await waitFor(() => expect(writeText).toHaveBeenCalledWith("Abc123!@xyz"));
     expect(await screen.findByRole("button", { name: "Copiat!" })).toBeTruthy();
+  });
+
+  it("obre les versions antigues i en genera una amb la configuració per defecte", async () => {
+    mockedGenerateLegacy.mockReturnValue("pvgfL5dN1a0123456789");
+    render(<App />);
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Versions antigues (v0, v1, v2)" }));
+    fillForm({ master: "mestra", seed: "github" });
+    fireEvent.click(screen.getByRole("button", { name: "Genera amb la versió antiga" }));
+
+    expect(mockedGenerateLegacy).toHaveBeenCalledWith("v0", "mestra", "github", 20);
+    expect(screen.getByText("Recepta: v0 · 20 caràcters")).toBeTruthy();
+    expect((screen.getByLabelText(/Contrasenya \(v0, 20\)/) as HTMLInputElement).value).toBe(
+      "pvgfL5dN1a0123456789"
+    );
+  });
+
+  it("canvia la llargada per defecte segons la versió antiga", async () => {
+    render(<App />);
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Versions antigues (v0, v1, v2)" }));
+    fireEvent.mouseDown(screen.getByRole("combobox", { name: /Versió antiga/ }));
+    fireEvent.click(await screen.findByRole("option", { name: "v2" }));
+    expect((screen.getByLabelText(/Llargada \(versió antiga\)/) as HTMLInputElement).value).toBe("25");
+  });
+
+  it("valida la llargada de les versions antigues", async () => {
+    render(<App />);
+    await ready();
+    fireEvent.click(screen.getByRole("button", { name: "Versions antigues (v0, v1, v2)" }));
+    fillForm({ master: "mestra", seed: "github" });
+    fireEvent.change(screen.getByLabelText(/Llargada \(versió antiga\)/), { target: { value: "1" } });
+    fireEvent.click(screen.getByRole("button", { name: "Genera amb la versió antiga" }));
+    expect(screen.getByText("La llargada ha d'estar entre 2 i 128.")).toBeTruthy();
+    expect(mockedGenerateLegacy).not.toHaveBeenCalled();
+  });
+
+  it("mostra i amaga la contrasenya mestra amb l'ull", async () => {
+    render(<App />);
+    await ready();
+    const camp = screen.getByLabelText(/Contrasenya mestra/) as HTMLInputElement;
+    expect(camp.type).toBe("password");
+
+    fireEvent.click(screen.getByRole("button", { name: "Mostra la contrasenya mestra" }));
+    expect((screen.getByLabelText(/Contrasenya mestra/) as HTMLInputElement).type).toBe("text");
+
+    fireEvent.click(screen.getByRole("button", { name: "Amaga la contrasenya mestra" }));
+    expect((screen.getByLabelText(/Contrasenya mestra/) as HTMLInputElement).type).toBe("password");
   });
 
   it("esborra-ho tot neteja els camps i el resultat", async () => {
