@@ -2,6 +2,8 @@
 
 A web application that derives a password from a master password and a seed (for example, a site name). It is deterministic: the same pair always produces the same password. The core is written in Rust and compiled to WebAssembly, and the interface uses Vite and React.
 
+Live app: https://xorxsan.github.io/password-generator-js/vite/dist/ (published from `main` after this branch is merged).
+
 ## Algorithm v3
 
 - Derivation: PBKDF2-HMAC-SHA256 with 600,000 iterations and salt `password-generator-js v3:<seed>:<profile>`, expanded with HKDF-SHA256.
