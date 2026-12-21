@@ -35,4 +35,5 @@ jobs:
         working-directory: vite
         run: |
           npm ci
+          npm test
           npm run build
