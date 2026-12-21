@@ -21,7 +21,7 @@ const PROFILES: { id: string; label: string }[] = [
 const MIN_LENGTH = 8;
 const MAX_LENGTH = 128;
 
-export default function App(): JSX.Element {
+export default function App() {
   const [ready, setReady] = useState(false);
   const [initError, setInitError] = useState("");
   const [master, setMaster] = useState("");
@@ -133,7 +133,7 @@ export default function App(): JSX.Element {
           value={length}
           onChange={(event) => setLength(event.target.value)}
           helperText={`De ${MIN_LENGTH} a ${MAX_LENGTH} caràcters`}
-          inputProps={{ min: MIN_LENGTH, max: MAX_LENGTH, inputMode: "numeric" }}
+          slotProps={{ htmlInput: { min: MIN_LENGTH, max: MAX_LENGTH, inputMode: "numeric" } }}
         />
 
         <Button variant="contained" size="large" fullWidth disabled={!ready} onClick={generate}>
@@ -152,7 +152,7 @@ export default function App(): JSX.Element {
               label={`Contrasenya (${profile}, ${password.length})`}
               fullWidth
               value={password}
-              inputProps={{ readOnly: true }}
+              slotProps={{ htmlInput: { readOnly: true } }}
               onFocus={(event) => event.target.select()}
             />
             <Button

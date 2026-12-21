@@ -1,4 +1,3 @@
-use regex::Regex;
 use sha1::{Digest as Sha1Digest, Sha1};
 use sha2::{Digest as Sha256Digest, Sha256};
 
@@ -33,31 +32,21 @@ impl Generator {
         ascii_chars
     }
 
-    fn generate_allowed_chars_v0() -> Vec<u8> {
-        let ascii_chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-        let ascii_chars = std::str::from_utf8(ascii_chars.as_bytes()).unwrap();
+    fn without(chars: &[u8], removed: &[u8]) -> Vec<u8> {
+        chars.iter().copied().filter(|byte| !removed.contains(byte)).collect()
+    }
 
-        let re = Regex::new(r#""|'|\\"#).unwrap();
-        let chars_as_str: String = re.replace_all(&ascii_chars, "").into();
-        chars_as_str.as_bytes().to_vec()
+    fn generate_allowed_chars_v0() -> Vec<u8> {
+        let ascii_chars = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        Self::without(ascii_chars, b"\"'\\")
     }
 
     fn generate_allowed_chars_v1() -> Vec<u8> {
-        let ascii_chars = Self::generate_chars();
-        let ascii_chars = std::str::from_utf8(&ascii_chars).unwrap();
-
-        let re = Regex::new(r#""|'|\\"#).unwrap();
-        let chars_as_str: String = re.replace_all(&ascii_chars, "").into();
-        chars_as_str.as_bytes().to_vec()
+        Self::without(&Self::generate_chars(), b"\"'\\")
     }
 
     fn generate_allowed_chars_v2() -> Vec<u8> {
-        let ascii_chars = Self::generate_chars();
-        let ascii_chars = std::str::from_utf8(&ascii_chars).unwrap();
-
-        let re = Regex::new(r#"<|>|"|'|\\"#).unwrap();
-        let chars_as_str: String = re.replace_all(&ascii_chars, "").into();
-        chars_as_str.as_bytes().to_vec()
+        Self::without(&Self::generate_chars(), b"<>\"'\\")
     }
 
     fn generate_output(text: &Vec<char>, chars: &[u8]) -> String {

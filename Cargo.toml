@@ -1,4 +1,4 @@
-# Metadades del paquet.
+# Package metadata.
 [package]
 name = "password-generator"
 description = "Generador de contrasenyes derivades en Rust i WebAssembly"
@@ -11,26 +11,29 @@ edition = "2021"
 [lib]
 crate-type = ["cdylib"]
 
-# Per evitar la descàrrega de binaryen en entorns sense xarxa, wasm-opt es desactiva.
+# wasm-opt shrinks the binary; bulk memory is required by the wasm Rust emits.
 [package.metadata.wasm-pack.profile.release]
-wasm-opt = false
+wasm-opt = ["-Oz", "--enable-bulk-memory"]
 
 [profile.release]
-# LTO fa el codi més ràpid i petit, a canvi de compilar més lent.
+# Size-oriented optimization, single codegen unit and LTO for smaller wasm.
+opt-level = "z"
 lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
 
 [dependencies]
-# wasm-bindgen és el pont mínim entre JavaScript i Rust.
+# wasm-bindgen is the minimal bridge between JavaScript and Rust.
 wasm-bindgen = "0.2"
 sha2 = "0.10"
 sha-1 = "0.10"
-regex = "1"
 
-# Aquesta dependència només s'activa en mode debug.
+# Only enabled in debug mode.
 [target."cfg(debug_assertions)".dependencies]
 console_error_panic_hook = "0.1.7"
 
-# Dependències per als tests de wasm.
+# Dependencies for wasm tests.
 [dev-dependencies]
 wasm-bindgen-test = "0.3"
 futures = "0.3"
